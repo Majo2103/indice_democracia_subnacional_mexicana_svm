@@ -11,7 +11,7 @@ Uso:
     python k_means.py                                  # 2000-2024, k = 2..8
     python k_means.py --inicio 2012 --fin 2024         # otra ventana
     python k_means.py --estandarizar por_anio          # quita la tendencia nacional
-    python k_means.py --k 4                            # fuerza k = 4 en todos los métodos
+    python k_means.py --k 4                            # fuerza k = 4 para mediana y medoide
 
 Leyes que quedan fuera por defecto
 ----------------------------------
@@ -54,7 +54,8 @@ El k elegido es el del codo de la curva de inercia (el punto más alejado
 de la recta que une el primer y el último k), siempre que cada cluster
 incluya al menos MIN_ESTADOS_CLUSTER estados distintos y su estabilidad sea
 >= MIN_ESTABILIDAD. Si el k del codo no cumple, se toma el k válido más
-cercano a él (en empate, el menor). Con --k se fuerza un k para todos.
+cercano a él (en empate, el menor). La media aritmética usa k = 3 fijo.
+Con --k se fija el número de clusters de la mediana y el medoide.
 
 Numeración de los clusters
 --------------------------
@@ -143,6 +144,7 @@ warnings.filterwarnings("ignore", category=FutureWarning)
 # Configuración
 # ---------------------------------------------------------------------------
 COBERTURA_MIN = 0.70        # fracción mínima de celdas con dato en la ventana
+K_MEDIA_ARITMETICA = 3
 MIN_ESTADOS_CLUSTER = 2     # un cluster de un solo estado no es un "grupo"
 MIN_ESTABILIDAD = 0.60      # ARI promedio mínimo entre semillas
 UMBRAL_ASIMETRIA = 1.0      # por encima, se aplica log(1 + x)
@@ -373,7 +375,10 @@ def evaluar(X, estado_de_obs, metodos, ks, semillas):
     filas, ajustes = [], {}
     for nombre, funcion in metodos.items():
         print(f"\n== {nombre} ==")
-        for k in ks:
+        ks_metodo = ks
+        if nombre == "media_aritmetica" and K_MEDIA_ARITMETICA not in ks:
+            ks_metodo = sorted([*ks, K_MEDIA_ARITMETICA])
+        for k in ks_metodo:
             corridas = [funcion(X, k, s) for s in semillas]
             etiquetas, centros, inercia = min(corridas, key=lambda r: r[2])
             ajustes[(nombre, k)] = (etiquetas, centros, inercia)
@@ -399,7 +404,9 @@ def elegir_k(metricas, k_forzado=None):
         codo = k_codo(g["k"].tolist(), g["inercia"].tolist())
         validos = g[(g["estados_cluster_min"] >= MIN_ESTADOS_CLUSTER)
                     & (g["estabilidad_ari"] >= MIN_ESTABILIDAD)]
-        if k_forzado is not None:
+        if metodo == "media_aritmetica":
+            k_opt, razon = K_MEDIA_ARITMETICA, "k fijo para la media aritmética"
+        elif k_forzado is not None:
             k_opt, razon = k_forzado, "k fijado con --k"
         elif codo in validos["k"].values:
             k_opt, razon = codo, "codo de la inercia; cumple tamaño mínimo y estabilidad"
@@ -711,7 +718,7 @@ def main():
     p.add_argument("--kmin", type=int, default=2)
     p.add_argument("--kmax", type=int, default=8)
     p.add_argument("--k", type=int, default=None,
-                   help="Fuerza este k en todos los métodos (se evalúan igual todos)")
+                   help="Fuerza este k para mediana y medoide. La media aritmética usa k = 3.")
     p.add_argument("--semillas", type=int, default=20,
                    help="Corridas con distintas semillas para medir estabilidad")
     p.add_argument("--estandarizar", choices=["global", "por_anio"], default="global")
